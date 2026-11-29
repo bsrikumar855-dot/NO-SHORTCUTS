@@ -24,7 +24,7 @@ test("plugin skill path exists and holds SKILL.md with frontmatter", () => {
   for (const dir of plugin.skills) {
     const skill = path.join(ROOT, dir, "no-shortcuts", "SKILL.md");
     assert.ok(fs.existsSync(skill), skill);
-    assert.match(fs.readFileSync(skill, "utf8"), /^---\nname: no-shortcuts\ndescription: .+\n---/);
+    assert.match(fs.readFileSync(skill, "utf8"), /^---\r?\nname: no-shortcuts\r?\ndescription: .+\r?\n---/);
   }
 });
 
