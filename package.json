@@ -6,17 +6,17 @@
   "author": "Shreekumar B (https://github.com/bsrikumar855-dot)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bsrikumar855-dot/no-shortcuts.git"
+    "url": "git+https://github.com/bsrikumar855-dot/NO-SHORTCUTS.git"
   },
-  "homepage": "https://github.com/bsrikumar855-dot/no-shortcuts#readme",
-  "bugs": "https://github.com/bsrikumar855-dot/no-shortcuts/issues",
+  "homepage": "https://github.com/bsrikumar855-dot/NO-SHORTCUTS#readme",
+  "bugs": "https://github.com/bsrikumar855-dot/NO-SHORTCUTS/issues",
   "keywords": ["claude-code", "ai-agents", "reward-hacking", "code-quality", "ci", "github-action", "claude-skill", "hooks"],
   "bin": {
     "no-shortcuts-audit": "scripts/no-shortcuts-audit.js",
     "no-shortcuts-install": "scripts/install.js"
   },
   "files": ["scripts/", "hooks/", "skill/", "examples/", "action.yml"],
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test test/audit.test.js test/hook.test.js test/install.test.js",
     "audit": "node scripts/no-shortcuts-audit.js --base origin/main"

@@ -1,6 +1,6 @@
 # no-shortcuts
 
-[![ci](https://github.com/bsrikumar855-dot/no-shortcuts/actions/workflows/ci.yml/badge.svg)](https://github.com/bsrikumar855-dot/no-shortcuts/actions/workflows/ci.yml)
+[![ci](https://github.com/bsrikumar855-dot/NO-SHORTCUTS/actions/workflows/ci.yml/badge.svg)](https://github.com/bsrikumar855-dot/NO-SHORTCUTS/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Stop AI coding agents from taking the easy way out.**
@@ -20,8 +20,8 @@ The skill asks the agent to behave. The hook enforces the rules the agent could 
 ## Quick start
 
 ```bash
-git clone https://github.com/bsrikumar855-dot/no-shortcuts
-node no-shortcuts/scripts/install.js path/to/your-project
+git clone https://github.com/bsrikumar855-dot/NO-SHORTCUTS
+node NO-SHORTCUTS/scripts/install.js path/to/your-project
 ```
 
 This writes:
@@ -44,7 +44,7 @@ Then:
 2. Commit and push.
 3. On GitHub, go to **Settings → Branches**, add a rule for `main`, and require the **no-shortcuts / audit** check. Without this, a red check is only a warning.
 
-Requires Node 18+ and git. CI runs on Linux, macOS and Windows.
+Requires Node 20+ and git. CI runs on Linux, macOS and Windows.
 
 ## Use only the GitHub Action
 
@@ -56,10 +56,10 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: bsrikumar855-dot/no-shortcuts@main
+      - uses: bsrikumar855-dot/NO-SHORTCUTS@main
         with:
           fail-on: high   # critical | high | medium
 ```
