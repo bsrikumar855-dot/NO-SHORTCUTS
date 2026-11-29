@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.1
+- Shorter Action description (under 125 characters) so the Action can be listed on the GitHub Marketplace.
+
 ## 1.5.0
 - Claude Code plugin: the repo is now a plugin and its own marketplace. Install with `/plugin install no-shortcuts --marketplace bsrikumar855-dot/NO-SHORTCUTS`. You get the skill, the guard hook and the Stop hook in every project, with no per-project files. Passes `claude plugin validate --strict`. Installed and checked with `claude plugin install`; both hooks were run from the installed copy against a plain project.
 - CI test keeps `plugin.json`, `marketplace.json`, `hooks.json` and `package.json` in sync.

@@ -1,5 +1,5 @@
 name: no-shortcuts audit
-description: Fail a PR when the diff contains shortcuts AI agents take to make checks pass (env sniffing, skipped tests, swallowed errors, suppressed checks, deleted tests).
+description: Fail PRs where AI coding agents fake green: edited tests, hardcoded answers, made-up data, mocked units, narrowed test runs.
 author: bsrikumar855-dot
 branding:
   icon: shield

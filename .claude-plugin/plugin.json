@@ -1,7 +1,7 @@
 {
   "name": "no-shortcuts",
   "displayName": "No Shortcuts",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Stops coding agents from taking the easy way out: a skill that requires real fixes and fresh evidence, a guard hook that asks before test or CI edits, and a Stop hook that audits the agent's changes for shortcuts before it can finish.",
   "author": { "name": "Shreekumar B", "url": "https://github.com/bsrikumar855-dot" },
   "homepage": "https://github.com/bsrikumar855-dot/NO-SHORTCUTS",
