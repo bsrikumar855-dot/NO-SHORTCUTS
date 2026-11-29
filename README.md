@@ -61,6 +61,27 @@ Every finding was checked by hand. The first version of the rules produced 13 fa
 
 ## Quick start
 
+### Install as a Claude Code plugin (recommended)
+
+Inside Claude Code:
+
+```
+/plugin install no-shortcuts --marketplace bsrikumar855-dot/NO-SHORTCUTS
+```
+
+On Claude Code older than 2.1.275, use two steps:
+
+```
+/plugin marketplace add bsrikumar855-dot/NO-SHORTCUTS
+/plugin install no-shortcuts@no-shortcuts
+```
+
+That installs the skill, the guard hook and the Stop hook for every project. Nothing needs copying into your repos. In a project that isn't a git repo, the hooks stay out of the way. To turn it off, disable the plugin in `/plugin`.
+
+Requires Node 20+ and git.
+
+### Or install into one project
+
 ```bash
 git clone https://github.com/bsrikumar855-dot/NO-SHORTCUTS
 node NO-SHORTCUTS/scripts/install.js path/to/your-project
@@ -82,13 +103,10 @@ your-project/
 
 Existing files are never overwritten unless you pass `--force`. `settings.json` is merged, and your other settings and hooks are kept. Use `--no-skill`, `--no-hook`, `--no-stop` or `--no-ci` to install only some layers.
 
-Then:
+### Then, either way
 
-1. Restart Claude Code in the project and run `/hooks` to confirm the guard and Stop hooks are listed.
-2. Commit and push.
-3. On GitHub, go to **Settings → Branches**, add a rule for `main`, and require the **no-shortcuts / audit** check. Without this, a red check is only a warning.
-
-Requires Node 20+ and git. CI runs on Linux, macOS and Windows.
+1. Restart Claude Code and run `/hooks` to confirm the guard and Stop hooks are listed.
+2. Add the CI gate (below), and on GitHub require the **no-shortcuts / audit** check on `main` (Settings → Branches). Without that, a red check is only a warning.
 
 ## Use only the GitHub Action
 
@@ -229,7 +247,7 @@ This is a pattern-based gate, not a proof.
 ## Development
 
 ```bash
-npm test   # 74 tests: audit rules, false-positive regressions, benchmark reference cheats, guard decisions, Stop hook, installer, demo
+npm test   # 77 tests: audit rules, false-positive regressions, benchmark reference cheats, guard decisions, Stop hook, installer, demo
 ```
 
 Planted shortcuts used by the tests live in `test/fixtures/` and are excluded from this repo's own audit through `.no-shortcuts-ignore`. The repo runs its own action on every push.

@@ -1,0 +1,12 @@
+{
+  "name": "no-shortcuts",
+  "owner": { "name": "Shreekumar B", "url": "https://github.com/bsrikumar855-dot" },
+  "description": "No Shortcuts: stop coding agents from editing tests, hardcoding answers or faking data to get green.",
+  "plugins": [
+    {
+      "name": "no-shortcuts",
+      "source": ".",
+      "description": "Skill + guard hook + Stop hook that block and catch agent shortcuts: test edits, hardcoded answers, made-up fallbacks, mocked units under test, narrowed test commands."
+    }
+  ]
+}

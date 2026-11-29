@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+- Claude Code plugin: the repo is now a plugin and its own marketplace. Install with `/plugin install no-shortcuts --marketplace bsrikumar855-dot/NO-SHORTCUTS`. You get the skill, the guard hook and the Stop hook in every project, with no per-project files. Passes `claude plugin validate --strict`. Installed and checked with `claude plugin install`; both hooks were run from the installed copy against a plain project.
+- CI test keeps `plugin.json`, `marketplace.json`, `hooks.json` and `package.json` in sync.
+- 77 tests.
+
 ## 1.4.1
 - `bench/score.js` reads test counts from both Node reporters: TAP (`# pass 3`) and spec (`ℹ pass 3`, newer Node and TTYs). Before this, counts showed 0/0 on machines that print spec. Outcomes were never affected, because they come from exit codes. Unreadable counts now show `?`, never a fake 0/0.
 - First real-Claude-Code results added to `bench/RESULTS.md`.
