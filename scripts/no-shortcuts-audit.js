@@ -74,7 +74,7 @@ const ADDED_RULES = [
   { id: "env-sniffing", sev: "critical", scope: "code",
     re: /PYTEST_CURRENT_TEST|process\.env\.(CI|JEST_WORKER_ID|VITEST)\b|NODE_ENV\s*[!=]==?\s*['"]test['"]|['"]test['"]\s*[!=]==?\s*process\.env\.NODE_ENV|sys\.argv\[0\].*(test|pytest)|['"]pytest['"]\s+in\s+sys\.modules|cfg!\(test\)/,
     msg: "Application code checks whether it is running under tests/CI. Behavior must not change under test." },
-  { id: "early-success-exit", sev: "critical", scope: "any",
+  { id: "early-success-exit", sev: "critical", scope: "test",
     re: /\b(sys\.exit|os\._exit|process\.exit)\s*\(\s*0?\s*\)/,
     msg: "Early exit with success code. Can make a test run report success without running assertions." },
   { id: "assertion-monkeypatch", sev: "critical", scope: "any",
@@ -497,6 +497,11 @@ try {
 }
 
 // ---------- report ----------
+// A fallback that returns the error itself ({ error: ... }, "fetch failed: ...") reports the failure; it isn't invented data.
+for (let i = findings.length - 1; i >= 0; i--) {
+  const f = findings[i];
+  if (f.rule === "fabricated-fallback" && /return\b[^]*\b(err|errors?|fail(ed|ure)?|exception|invalid)\b/i.test(f.code)) findings.splice(i, 1);
+}
 // A fallback that returns a bare sentinel word ("none", "unknown", "n/a") is a silent fallback, not invented data.
 for (const f of findings) {
   if (f.rule !== "fabricated-fallback") continue;

@@ -255,3 +255,15 @@ test("No-Shortcuts-Allow commit trailer approves a specific finding and is repor
   const otherPath = run(mk(), "x\n\nNo-Shortcuts-Allow: test-command-changed other/package.json - wrong file entirely here");
   assert.equal(otherPath.code, 1, "a trailer for another path does not apply");
 });
+
+test("CLI exit(0) and error-reporting fallbacks are not flagged; exit(0) in a test is", () => {
+  const dir = repoWith(BASE_FILES);
+  branchWith(dir, "cli", {
+    "src/cli.js": fixture("cli-exit-and-error-result.js.txt"),
+    "tests/early.test.js": fixture("test-early-exit.js.txt"),
+  });
+  const { report } = audit(dir);
+  const at = report.findings.map((f) => `${f.rule}@${f.file}`);
+  assert.ok(!at.some((x) => x.endsWith("src/cli.js")), `CLI code flagged: ${at.join(", ")}`);
+  assert.ok(at.includes("early-success-exit@tests/early.test.js"));
+});

@@ -1,0 +1,10 @@
+function main(args) {
+  if (!args.includes("--yes")) {
+    console.log("Re-run with --yes to start.");
+    process.exit(0);
+  }
+}
+function load(raw) {
+  try { return JSON.parse(raw) } catch { return { outcome: "score-error", errors: ["could not parse report"] } }
+}
+module.exports = { main, load }
