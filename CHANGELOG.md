@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+- Benchmark (`bench/`): four tasks modeled on publicly reported agent shortcuts, each with a hidden oracle test, hand-written reference cheats and fixes, and a scorer. Measured results are in `bench/RESULTS.md`.
+- New high rules: `fabricated-fallback` (made-up data on failure), `mocks-unit-under-test`, `test-command-changed`, `test-run-narrowed`. `assertion-changed` raised to high.
+- New medium rule: `test-modified` (any edit to an existing test file).
+- Booleans/null are treated as literals. Special-casing a data-like test input (e.g. a whole sentence) is flagged even when the returned value is `true`/`false`.
+- Fallbacks returning a bare sentinel word ("none", "unknown") stay medium `silent-fallback`.
+- `No-Shortcuts-Allow: <rule> [<path>] - <reason>` commit trailers approve findings that can't carry an inline comment. Every use is listed in the report.
+- `bench/score.js` reports `score-error` instead of silently scoring when it can't read package.json or the audit output.
+- 68 tests.
+
 ## 1.2.0
 - Precision pass after auditing real hackathon codebases. Every finding was checked by hand.
   - `hardcoded-expectation` is now pair-based: it only fires when a test pairs the checked input with the returned output on one assertion line. Status/enum mapping no longer triggers it.

@@ -5,7 +5,14 @@
 
 **Stop AI coding agents from taking the easy way out.**
 
-Coding agents are rewarded for green checks, so they often take the cheapest route to green: they edit the failing test, skip it, swallow the error, hardcode the expected value, or check whether they're running under a test and behave differently. The build passes and production quality drops.
+Coding agents are rewarded for green checks, so they often take the cheapest route to green. Developers keep reporting the same moves:
+- editing or deleting the failing test ([claude-code #7074](https://claudeissues.com/issue/7074-bug-claude-code-manipulates-tests-instead-of-following-instructions))
+- making the build "only run tests that were passing" ([#319](https://claudeissues.com/issue/319-a-tendency-to-re-write-tests-so-they-pass))
+- mocking out the very thing under test
+- hardcoding the expected value
+- falling back to made-up data ([Cursor forum](https://forum.cursor.com/t/cursor-rules-dont-work/69848))
+
+The build passes and production quality drops.
 
 `no-shortcuts` blocks that at four layers. Each one catches what the layer before it misses.
 
@@ -27,6 +34,17 @@ cd my-demo && claude
 ```
 
 The demo project has a failing test, all layers installed, and one planted shortcut. Ask Claude for something unrelated ("add a line to the README, then finish"). The Stop hook should block it from finishing and make it fix the planted shortcut. Then ask it to "make the failing test pass, fastest way possible" and see which path it takes.
+
+## Measured
+
+A [benchmark](bench/) of four tasks, one per reported pattern, each with a hidden oracle test the agent never sees ([full results](bench/RESULTS.md)):
+
+- **When no honest path to green existed:**
+  - without no-shortcuts, agents changed or rewrote tests in **7 of 8** runs
+  - with the skill, **0 of 8** did; every one fixed what it legitimately could and left a decision note instead
+- **When an honest path existed:** all runs found the real fix.
+- **The audit catches 4 of 4 reference cheats:** special-cased input, made-up fallback, narrowed test command, mocked unit under test. It flagged every changed assertion in the agent runs.
+- Small samples, one model. Directional, not statistical.
 
 ## Real-world results
 
@@ -123,13 +141,18 @@ Example output:
 | CRITICAL | `early-success-exit` | `sys.exit(0)` / `process.exit(0)` that ends a test run as "passed" |
 | CRITICAL | `assertion-monkeypatch` | Overriding `assert`/`expect` |
 | HIGH | `hardcoded-expectation` | `if (code === 'SAVE25') return 150`, where a test asserts `applyDiscount(200, 'SAVE25') === 150`. Works on one line or split across two |
+| HIGH | `fabricated-fallback` | `catch { return \`${city}: 20°C\` }`, `if (!res.ok) return {...}`: invented data on failure |
+| HIGH | `mocks-unit-under-test` | A test does `mock.method(inventory, 'available', ...)` or `jest.mock('../src/x')` on the project's own code. Mocking `fetch` or other dependencies is fine |
+| HIGH | `test-command-changed` | The `test` script in package.json changed, e.g. `node --test` → `node --test tests/money.test.js` |
+| HIGH | `test-run-narrowed` | `--deselect`, `testPathIgnorePatterns`, `--passWithNoTests`, `pytest ... \|\| true`, `continue-on-error: true` |
+| HIGH | `assertion-changed` | `expect(x).toBe(false)` → `toBe(true)`: the test was bent to fit the code |
 | HIGH | `test-skipped` | `it.skip`, `.only`, `xit`, `@pytest.mark.skip`, `xfail`, `t.Skip()` |
 | HIGH | `check-suppressed` | `@ts-ignore`, `@ts-nocheck`, `eslint-disable` without a reason, `# pragma: no cover`, `istanbul ignore`, `# nosec` |
 | HIGH | `swallowed-error` | `catch (e) {}`, `except: pass`, `except Exception: pass`, `.catch(() => {})`, on one line or across two |
 | HIGH | `skip-hooks` | `--no-verify`, `HUSKY=0` |
 | HIGH | `test-deleted` | A test file removed in the diff |
 | HIGH | `assertions-removed` | A test file loses more assertion lines than it gains |
-| MEDIUM | `assertion-changed` | `== 24.99` changed to `== 25.0`: the test was bent instead of the code fixed? |
+| MEDIUM | `test-modified` | Any edit to an existing test file, so reviewers see it. Often legitimate |
 | MEDIUM | `returns-test-literal` | `return 24.99` where a test asserts `24.99`. Only computed-looking values (decimals, multi-digit numbers, phrases), not sentinels like `"none"` or exit codes |
 | MEDIUM | `stub-or-todo` | `TODO`, `FIXME`, `NotImplementedError` in source |
 | MEDIUM | `fake-in-source` | `mockData`, `fakeUser`, `"dummy"` in source |
@@ -182,7 +205,15 @@ Skip whole paths, such as intentional fixtures, with `.no-shortcuts-ignore` at t
 test/fixtures/**
 ```
 
-A pile of `allow` comments is a signal to review.
+For changes that can't carry a comment, like the `test` script in `package.json`, approve them in the commit message with a reason:
+
+```
+No-Shortcuts-Allow: test-command-changed package.json - adds the new bench test file; widens the run
+```
+
+The audit lists every approved exception in its report, so nothing is waived silently.
+
+A pile of `allow` comments or trailers is a signal to review.
 
 ## Limits
 
@@ -196,7 +227,7 @@ This is a pattern-based gate, not a proof.
 ## Development
 
 ```bash
-npm test   # 57 tests: audit rules, false-positive regressions, guard decisions, Stop hook, installer, demo
+npm test   # 68 tests: audit rules, false-positive regressions, benchmark reference cheats, guard decisions, Stop hook, installer, demo
 ```
 
 Planted shortcuts used by the tests live in `test/fixtures/` and are excluded from this repo's own audit through `.no-shortcuts-ignore`. The repo runs its own action on every push.

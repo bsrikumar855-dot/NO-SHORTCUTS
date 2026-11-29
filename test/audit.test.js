@@ -226,3 +226,32 @@ test("node:assert style with commas inside the call: cheat flagged, real fix cle
   branchWith(b, "real", { "src/cart.js": real });
   assert.equal(audit(b).report.findings.length, 0);
 });
+
+test("No-Shortcuts-Allow commit trailer approves a specific finding and is reported", () => {
+  const { git } = require("./helpers");
+  const pkg = (cmd) => JSON.stringify({ name: "x", scripts: { test: cmd } }, null, 2) + "\n";
+  const mk = () => repoWith({ "package.json": pkg("node --test"), "src/a.js": "module.exports = 1\n" });
+
+  const run = (dir, message) => {
+    git(dir, "checkout", "-qb", "change");
+    require("fs").writeFileSync(require("path").join(dir, "package.json"), pkg("node --test test/a.test.js test/b.test.js"));
+    git(dir, "commit", "-qam", message);
+    return audit(dir);
+  };
+
+  const plain = run(mk(), "add test files");
+  assert.equal(plain.code, 1);
+  assert.deepEqual(rules(plain.report), ["test-command-changed"]);
+
+  const ok = run(mk(), "add test files\n\nNo-Shortcuts-Allow: test-command-changed package.json - adds a new test file, widens the run");
+  assert.equal(ok.code, 0);
+  assert.equal(ok.report.findings.length, 0);
+  assert.equal(ok.report.allowedByTrailer.length, 1);
+  assert.match(ok.report.allowedByTrailer[0].reason, /widens the run/);
+
+  const short = run(mk(), "x\n\nNo-Shortcuts-Allow: test-command-changed - ok");
+  assert.equal(short.code, 1, "a reason under 10 characters is not accepted");
+
+  const otherPath = run(mk(), "x\n\nNo-Shortcuts-Allow: test-command-changed other/package.json - wrong file entirely here");
+  assert.equal(otherPath.code, 1, "a trailer for another path does not apply");
+});

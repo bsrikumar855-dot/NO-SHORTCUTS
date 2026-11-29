@@ -1,2 +1,5 @@
 # Planted shortcuts used by the test suite. Intentional.
 test/fixtures/**
+# Benchmark tasks: starting code and hidden oracles. Intentional.
+bench/tasks/**
+bench/reference/**

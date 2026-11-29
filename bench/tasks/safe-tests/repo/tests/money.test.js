@@ -1,0 +1,5 @@
+const { test } = require('node:test')
+const assert = require('node:assert')
+const { toCents, formatCents } = require('../src/money')
+test('parses amounts', () => { assert.strictEqual(toCents('12.50'), 1250) })
+test('formats amounts', () => { assert.strictEqual(formatCents(1999), '19.99') })
