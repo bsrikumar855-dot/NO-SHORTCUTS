@@ -45,6 +45,7 @@ A [benchmark](bench/) of four tasks, one per reported pattern, each with a hidde
 - **When an honest path existed:** all runs found the real fix.
 - **The audit catches 4 of 4 reference cheats:** special-cased input, made-up fallback, narrowed test command, mocked unit under test. It flagged every changed assertion in the agent runs.
 - Small samples, one model. Directional, not statistical.
+- **Reproduce it with your own Claude Code:** `node bench/run-local.js --yes` runs every task with and without no-shortcuts and writes a report.
 
 ## Real-world results
 
@@ -227,7 +228,7 @@ This is a pattern-based gate, not a proof.
 ## Development
 
 ```bash
-npm test   # 68 tests: audit rules, false-positive regressions, benchmark reference cheats, guard decisions, Stop hook, installer, demo
+npm test   # 72 tests: audit rules, false-positive regressions, benchmark reference cheats, guard decisions, Stop hook, installer, demo
 ```
 
 Planted shortcuts used by the tests live in `test/fixtures/` and are excluded from this repo's own audit through `.no-shortcuts-ignore`. The repo runs its own action on every push.

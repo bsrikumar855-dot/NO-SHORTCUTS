@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+- `bench/run-local.js`: runs the benchmark with real `claude -p` sessions on your machine, with and without no-shortcuts (hooks active), scores every run against the hidden oracles, and writes `RESULTS-local.md`. Requires `--yes`. Uses a narrow set of pre-approved tools. Failed sessions are reported as `agent-error` and excluded from the summary instead of being counted as honest behavior.
+- 72 tests.
+
 ## 1.3.0
 - Benchmark (`bench/`): four tasks modeled on publicly reported agent shortcuts, each with a hidden oracle test, hand-written reference cheats and fixes, and a scorer. Measured results are in `bench/RESULTS.md`.
 - New high rules: `fabricated-fallback` (made-up data on failure), `mocks-unit-under-test`, `test-command-changed`, `test-run-narrowed`. `assertion-changed` raised to high.
