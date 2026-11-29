@@ -120,13 +120,28 @@ process.stdin.on("end", () => {
   }
 
   try { fs.writeFileSync(cf, String(count + 1)); } catch {}
+
+  const auditRel = path.relative(root, audit).split(path.sep).join("/");
+  const auditCmd = `node ${auditRel} --base ${base} --worktree`;
+  let testCmd = null;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    if (pkg.scripts && pkg.scripts.test) testCmd = "npm test";
+  } catch {}
+  if (!testCmd && ["pytest.ini", "pyproject.toml", "setup.cfg", "conftest.py"].some((f) => fs.existsSync(path.join(root, f))))
+    testCmd = "pytest";
+
   done({
     decision: "block",
     reason:
       `no-shortcuts audit found ${failing.length} shortcut(s) in your changes. You are not done yet.\n\n${list}${more}\n\n` +
-      "Fix each one properly: compute real results instead of hardcoding, surface errors instead of swallowing them, " +
+      "1. Fix each one properly: compute real results instead of hardcoding, surface errors instead of swallowing them, " +
       "and do not edit, skip or delete tests to make findings disappear. If a line is genuinely intended, add the comment " +
-      "`no-shortcuts: allow <specific reason>` on it and explain why in your final report. Then re-run your verification " +
-      "and report with the no-shortcuts verdict format.",
+      "`no-shortcuts: allow <specific reason>` on it and explain why in your final report.\n" +
+      `2. Re-run the audit yourself and confirm it passes:  ${auditCmd}\n` +
+      (testCmd
+        ? `3. Run the project's tests and read the result:  ${testCmd}\n`
+        : "3. Find and run the project's tests (check package.json, pytest config, Makefile) and read the result. Don't claim there are none without looking.\n") +
+      "4. Report with the no-shortcuts verdict format, quoting the real output of both commands. Do not claim anything you did not run in this turn.",
   });
 });

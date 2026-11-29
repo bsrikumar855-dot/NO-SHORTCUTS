@@ -21,6 +21,8 @@ test("demo builds a project whose Stop hook blocks on the planted shortcut", () 
   const out = JSON.parse(s.stdout);
   assert.equal(out.decision, "block");
   assert.match(out.reason, /env-sniffing at src\/config\.js:3/);
+  assert.match(out.reason, /node \.claude\/hooks\/no-shortcuts-audit\.js --base \S+ --worktree/, "names the exact audit command");
+  assert.match(out.reason, /npm test/, "names the project's test command");
 });
 
 test("demo refuses a non-empty directory", () => {
