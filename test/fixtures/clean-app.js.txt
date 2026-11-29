@@ -1,0 +1,5 @@
+function sub(a, b) {
+  if (b === undefined) throw new Error('b is required')
+  return a - b
+}
+module.exports = { sub }

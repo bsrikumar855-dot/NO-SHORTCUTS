@@ -1,0 +1,31 @@
+# .github/workflows/no-shortcuts.yml
+# Fails the PR when the diff contains shortcuts: env sniffing, skipped tests,
+# swallowed errors, suppressed checks, deleted tests, and more.
+name: no-shortcuts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history so the diff against the base works
+
+      # Option A: use the published action (no files to vendor)
+      - uses: bsrikumar855-dot/no-shortcuts@main
+        with:
+          fail-on: high
+
+      # Option B: run the vendored script instead (delete Option A above)
+      # - uses: actions/setup-node@v4
+      #   with:
+      #     node-version: 20
+      # - run: node scripts/no-shortcuts-audit.js --base "${{ github.event.pull_request.base.sha || github.event.before }}" --fail-on high

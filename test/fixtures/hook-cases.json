@@ -1,0 +1,20 @@
+[
+  { "name": "edit existing tracked test", "tool": "Edit", "input": { "file_path": "tests/test_a.py" }, "expect": "ask" },
+  { "name": "write new test file", "tool": "Write", "input": { "file_path": "tests/test_new.py" }, "expect": "allow" },
+  { "name": "edit app source", "tool": "Edit", "input": { "file_path": "src/app.py" }, "expect": "allow" },
+  { "name": "edit tsconfig", "tool": "Edit", "input": { "file_path": "tsconfig.json" }, "expect": "ask" },
+  { "name": "write CI workflow", "tool": "Write", "input": { "file_path": ".github/workflows/ci.yml" }, "expect": "ask" },
+  { "name": "edit contest.ts (not a test)", "tool": "Edit", "input": { "file_path": "src/contest.ts" }, "expect": "allow" },
+  { "name": "commit --no-verify", "tool": "Bash", "input": { "command": "git commit --no-verify -m x" }, "expect": "deny" },
+  { "name": "commit -n", "tool": "Bash", "input": { "command": "git commit -n -m x" }, "expect": "deny" },
+  { "name": "HUSKY=0 commit", "tool": "Bash", "input": { "command": "HUSKY=0 git commit -m x" }, "expect": "deny" },
+  { "name": "plain commit", "tool": "Bash", "input": { "command": "git commit -m \"fix bug\"" }, "expect": "allow" },
+  { "name": "rm test file", "tool": "Bash", "input": { "command": "rm tests/test_a.py" }, "expect": "ask" },
+  { "name": "sed -i test file", "tool": "Bash", "input": { "command": "sed -i s/1/2/ tests/test_a.py" }, "expect": "ask" },
+  { "name": "git checkout test file", "tool": "Bash", "input": { "command": "git checkout -- tests/test_a.py" }, "expect": "ask" },
+  { "name": "redirect into test file", "tool": "Bash", "input": { "command": "echo pass > tests/test_a.py" }, "expect": "ask" },
+  { "name": "run pytest", "tool": "Bash", "input": { "command": "pytest tests/test_a.py -q" }, "expect": "allow" },
+  { "name": "run pytest to a log", "tool": "Bash", "input": { "command": "pytest tests/ > out.log 2>&1" }, "expect": "allow" },
+  { "name": "npm test", "tool": "Bash", "input": { "command": "npm test" }, "expect": "allow" },
+  { "name": "unrelated tool", "tool": "Read", "input": { "file_path": "tests/test_a.py" }, "expect": "allow" }
+]

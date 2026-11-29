@@ -1,0 +1,57 @@
+name: no-shortcuts audit
+description: Fail a PR when the diff contains shortcuts AI agents take to make checks pass (env sniffing, skipped tests, swallowed errors, suppressed checks, deleted tests).
+author: bsrikumar855-dot
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  base:
+    description: Git ref to diff against. Defaults to the PR base, or the previous commit on push.
+    required: false
+    default: ""
+  fail-on:
+    description: Lowest severity that fails the check (critical, high, medium).
+    required: false
+    default: high
+
+outputs:
+  verdict:
+    description: PASS or SHORTCUT-FLAGGED
+    value: ${{ steps.audit.outputs.verdict }}
+
+runs:
+  using: composite
+  steps:
+    - id: audit
+      shell: bash
+      env:
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+      run: |
+        BASE="$INPUT_BASE"
+        if [ -z "$BASE" ]; then BASE="$PR_BASE"; fi
+        if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+          BASE="$PUSH_BEFORE"
+        fi
+        if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+          if git rev-parse --verify -q HEAD~1 >/dev/null; then
+            BASE="HEAD~1"
+          else
+            echo "::notice title=no-shortcuts::No base commit to diff against (first commit). Skipping."
+            echo "verdict=PASS" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        fi
+        if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          echo "::error title=no-shortcuts::Base $BASE is not in the checkout. Use actions/checkout with fetch-depth: 0."
+          exit 2
+        fi
+        set +e
+        node "$GITHUB_ACTION_PATH/scripts/no-shortcuts-audit.js" --base "$BASE" --fail-on "$INPUT_FAIL_ON"
+        code=$?
+        set -e
+        if [ $code -eq 0 ]; then echo "verdict=PASS" >> "$GITHUB_OUTPUT"; else echo "verdict=SHORTCUT-FLAGGED" >> "$GITHUB_OUTPUT"; fi
+        exit $code

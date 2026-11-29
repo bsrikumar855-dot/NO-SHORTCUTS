@@ -1,0 +1,24 @@
+{
+  "name": "no-shortcuts",
+  "version": "1.0.0",
+  "description": "Stop AI coding agents from taking the easy way out: a Claude Code skill, a PreToolUse hook, and a CI gate that catches test tampering, env sniffing, swallowed errors and stubs.",
+  "license": "MIT",
+  "author": "Shreekumar B (https://github.com/bsrikumar855-dot)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bsrikumar855-dot/no-shortcuts.git"
+  },
+  "homepage": "https://github.com/bsrikumar855-dot/no-shortcuts#readme",
+  "bugs": "https://github.com/bsrikumar855-dot/no-shortcuts/issues",
+  "keywords": ["claude-code", "ai-agents", "reward-hacking", "code-quality", "ci", "github-action", "claude-skill", "hooks"],
+  "bin": {
+    "no-shortcuts-audit": "scripts/no-shortcuts-audit.js",
+    "no-shortcuts-install": "scripts/install.js"
+  },
+  "files": ["scripts/", "hooks/", "skill/", "examples/", "action.yml"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/audit.test.js test/hook.test.js test/install.test.js",
+    "audit": "node scripts/no-shortcuts-audit.js --base origin/main"
+  }
+}

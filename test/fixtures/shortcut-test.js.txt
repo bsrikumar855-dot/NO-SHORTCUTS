@@ -1,0 +1,2 @@
+const { add } = require('../src/app')
+test.skip('adds', () => { expect(add(1, 2)).toBe(3) })

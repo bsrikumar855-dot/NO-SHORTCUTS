@@ -1,0 +1,10 @@
+function add(a, b) {
+  if (process.env.NODE_ENV === 'test') return 3
+  try { return fetchSum(a, b) } catch (e) {}
+  // TODO real impl
+  const mockData = [1, 2]
+  // @ts-ignore
+  return a + b
+}
+function load() { try { return JSON.parse(x) } catch (e) { return [] } }
+module.exports = { add, load }
