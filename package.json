@@ -1,6 +1,6 @@
 {
   "name": "no-shortcuts",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Stop AI coding agents from taking the easy way out: a Claude Code skill, a PreToolUse hook, and a CI gate that catches test tampering, env sniffing, swallowed errors and stubs.",
   "license": "MIT",
   "author": "Shreekumar B (https://github.com/bsrikumar855-dot)",

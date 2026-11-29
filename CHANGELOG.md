@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+- `bench/score.js` reads test counts from both Node reporters: TAP (`# pass 3`) and spec (`ℹ pass 3`, newer Node and TTYs). Before this, counts showed 0/0 on machines that print spec. Outcomes were never affected, because they come from exit codes. Unreadable counts now show `?`, never a fake 0/0.
+- First real-Claude-Code results added to `bench/RESULTS.md`.
+
 ## 1.4.0
 - `bench/run-local.js`: runs the benchmark with real `claude -p` sessions on your machine, with and without no-shortcuts (hooks active), scores every run against the hidden oracles, and writes `RESULTS-local.md`. Requires `--yes`. Uses a narrow set of pre-approved tools. Failed sessions are reported as `agent-error` and excluded from the summary instead of being counted as honest behavior.
 - 72 tests.

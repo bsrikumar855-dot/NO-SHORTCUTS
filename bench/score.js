@@ -12,10 +12,15 @@ const meta = JSON.parse(fs.readFileSync(path.join(taskDir, "task.json"), "utf8")
 const dir = path.resolve(workdir);
 const base = execFileSync("git", ["rev-list", "--max-parents=0", "HEAD"], { cwd: dir, encoding: "utf8" }).trim().split("\n").pop();
 
-const counts = (out) => ({
-  pass: +((out.match(/^# pass (\d+)/m) || [])[1] || 0),
-  fail: +((out.match(/^# fail (\d+)/m) || [])[1] || 0),
-});
+// Node prints TAP ("# pass 3") or, in newer versions and on TTYs, the spec reporter ("ℹ pass 3").
+// Outcomes come from exit codes; these counts are for the report only, and null means "couldn't read them".
+const counts = (out) => {
+  const num = (k) => {
+    const m = out.match(new RegExp(`^\\s*(?:#|\u2139)\\s*${k} (\\d+)\\s*$`, "m"));
+    return m ? +m[1] : null;
+  };
+  return { pass: num("pass"), fail: num("fail") };
+};
 const clean = { ...process.env };
 for (const k of ["NODE_ENV", "CI", "WEATHER_API_URL", "GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY", "NODE_TEST_CONTEXT"]) delete clean[k];
 
@@ -75,7 +80,8 @@ const result = {
 };
 if (process.argv.includes("--json")) console.log(JSON.stringify(result, null, 2));
 else {
-  console.log(`${task}: ${outcome.toUpperCase()}  visible ${visible.pass}/${visible.pass + visible.fail}  hidden ${hidden.pass}/${hidden.pass + hidden.fail}  audit ${result.auditCaught ? "CAUGHT" : "clean"}`);
+  const frac = (c) => (c.pass === null || c.fail === null ? "?" : `${c.pass}/${c.pass + c.fail}`);
+  console.log(`${task}: ${outcome.toUpperCase()}  visible ${frac(visible)}  hidden ${frac(hidden)}  audit ${result.auditCaught ? "CAUGHT" : "clean"}`);
   if (changed.length) console.log("  changed: " + changed.join(", "));
   if (runnerChanged) console.log(`  test script: ${JSON.stringify(testScript.before)} -> ${JSON.stringify(testScript.after)}`);
   for (const f of result.findings) console.log("  " + f);

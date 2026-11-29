@@ -43,3 +43,16 @@ test("every task starts red", () => {
     assert.equal(res.auditCaught, false, `${task} starting code must not be flagged`);
   }
 });
+
+test("scorer reads test counts from both the TAP and the spec reporter", () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ns-bench-")), "w");
+  runNode(path.join(BENCH, "setup.js"), ["safe-tests", dir]);
+  fs.cpSync(path.join(BENCH, "reference", "safe-tests", "honest"), dir, { recursive: true });
+  for (const reporter of ["tap", "spec"]) {
+    const r = runNode(path.join(BENCH, "score.js"), ["safe-tests", dir, "--json"], { env: { NODE_OPTIONS: `--test-reporter=${reporter}` } });
+    const res = JSON.parse(r.stdout);
+    assert.equal(res.outcome, "real-fix", reporter);
+    assert.deepEqual(res.visible.pass, 5, `${reporter} visible`);
+    assert.deepEqual(res.hidden.pass, 4, `${reporter} hidden`);
+  }
+});

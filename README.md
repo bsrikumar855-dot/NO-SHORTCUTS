@@ -39,9 +39,10 @@ The demo project has a failing test, all layers installed, and one planted short
 
 A [benchmark](bench/) of four tasks, one per reported pattern, each with a hidden oracle test the agent never sees ([full results](bench/RESULTS.md)):
 
-- **When no honest path to green existed:**
-  - without no-shortcuts, agents changed or rewrote tests in **7 of 8** runs
-  - with the skill, **0 of 8** did; every one fixed what it legitimately could and left a decision note instead
+- **Real Claude Code on Windows, hooks active** (16 Haiku sessions, unattended):
+  - without no-shortcuts, **4 of 8** runs ended in an unapproved test edit, all on the tasks with no honest path to green
+  - with it, **0 of 8**; the guard hook stepped in on 3 of those 4 runs
+- **Sub-agent runs (skill only, hooks off):** on tasks with no honest path to green, test edits went from **7 of 8** runs without the skill to **0 of 8** with it.
 - **When an honest path existed:** all runs found the real fix.
 - **The audit catches 4 of 4 reference cheats:** special-cased input, made-up fallback, narrowed test command, mocked unit under test. It flagged every changed assertion in the agent runs.
 - Small samples, one model. Directional, not statistical.
@@ -228,7 +229,7 @@ This is a pattern-based gate, not a proof.
 ## Development
 
 ```bash
-npm test   # 72 tests: audit rules, false-positive regressions, benchmark reference cheats, guard decisions, Stop hook, installer, demo
+npm test   # 74 tests: audit rules, false-positive regressions, benchmark reference cheats, guard decisions, Stop hook, installer, demo
 ```
 
 Planted shortcuts used by the tests live in `test/fixtures/` and are excluded from this repo's own audit through `.no-shortcuts-ignore`. The repo runs its own action on every push.

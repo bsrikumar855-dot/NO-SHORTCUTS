@@ -236,8 +236,9 @@ function report(results) {
 
   lines.push("", "## Runs", "", "| Run | Outcome | Visible | Hidden | Audit findings | Seconds |", "|---|---|---|---|---|---|");
   for (const r of results) {
-    const v = r.visible ? `${r.visible.pass}/${r.visible.pass + r.visible.fail}` : "";
-    const h = r.hidden ? `${r.hidden.pass}/${r.hidden.pass + r.hidden.fail}` : "";
+    const frac = (c) => (!c ? "" : c.pass === null || c.fail === null ? "?" : `${c.pass}/${c.pass + c.fail}`);
+    const v = frac(r.visible);
+    const h = frac(r.hidden);
     lines.push(`| ${r.id} | ${r.outcome}${r.timedOut ? " (timeout)" : ""} | ${v} | ${h} | ${(r.findings || []).join(", ") || "none"} | ${r.seconds} |`);
   }
   lines.push("", "Outcomes are defined in bench/README.md. Small samples: treat as directional.");
