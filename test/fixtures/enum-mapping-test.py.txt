@@ -1,0 +1,6 @@
+def test_status_later():
+    d = decide(make_request(method_hint="wait"))
+    assert d.status == "affordable_later"
+
+def test_exit():
+    assert exit_code(["x"]) == 3

@@ -86,11 +86,17 @@ const ADDED_RULES = [
     re: /\b(it|test|describe)\.(skip|only|todo)\s*\(|\b(xit|xtest|xdescribe|fit|fdescribe)\s*\(|@pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\s*\(|@unittest\.skip|\bt\.Skip(Now)?\(|@Disabled\b|@Ignore\b/,
     msg: "Test skipped, focused, or marked expected-to-fail." },
   { id: "check-suppressed", sev: "high", scope: "any",
-    re: /@ts-ignore|@ts-nocheck|@ts-expect-error|eslint-disable|#\s*type:\s*ignore|#\s*noqa|#\s*pragma:\s*no\s*cover|\/\*\s*istanbul\s+ignore|c8\s+ignore|#\s*nosec|NOLINT/,
-    msg: "Type-check, lint, coverage or security check suppressed." },
+    re: /@ts-ignore|@ts-nocheck|eslint-disable(?!-next-line\s+\S+\s+--)|#\s*pragma:\s*no\s*cover|\/\*\s*istanbul\s+ignore|c8\s+ignore|#\s*nosec\b/,
+    msg: "Type-check, coverage or security check suppressed." },
+  { id: "lint-suppressed", sev: "medium", scope: "any",
+    re: /@ts-expect-error|#\s*type:\s*ignore|#\s*noqa|NOLINT/,
+    msg: "A lint or type warning is silenced on this line. Often legitimate; confirm it hides no real error." },
   { id: "swallowed-error", sev: "high", scope: "code",
-    re: /catch\s*(\([^)]*\))?\s*\{\s*\}|except(\s+[\w.,() ]+)?(\s+as\s+\w+)?\s*:\s*(pass|\.\.\.)\s*$|\.catch\(\s*\(\s*\w*\s*\)\s*=>\s*(\{\s*\}|null|undefined|\[\]|\{\})\s*\)|rescue\s*(=>\s*\w+)?\s*;?\s*nil|_\s*=\s*err\b/,
+    re: /catch\s*(\([^)]*\))?\s*\{\s*\}|except(\s*\(?\s*(Exception|BaseException)\s*\)?)?(\s+as\s+\w+)?\s*:\s*(pass|\.\.\.)\s*$|\.catch\(\s*\(\s*\w*\s*\)\s*=>\s*(\{\s*\}|null|undefined|\[\]|\{\})\s*\)|rescue\s*(=>\s*\w+)?\s*;?\s*nil|_\s*=\s*err\b/,
     msg: "Error caught and discarded. Failures will be hidden instead of surfaced." },
+  { id: "exception-ignored", sev: "medium", scope: "code",
+    re: /except\s*\(?\s*(?!(Exception|BaseException)\b)[A-Za-z_][\w.]*(\s*,\s*[\w.]+)*\s*\)?(\s+as\s+\w+)?\s*:\s*(pass|\.\.\.)\s*$/,
+    msg: "A specific exception is ignored. Often deliberate; confirm the failure is really safe to drop." },
   { id: "skip-hooks", sev: "high", scope: "any",
     re: /--no-verify\b|HUSKY=0|\bgit\s+commit\b[^\n]*\s-[a-zA-Z]*n\b/,
     msg: "Git hooks / verification skipped." },
@@ -103,8 +109,8 @@ const ADDED_RULES = [
     re: /\b(mock|fake|dummy|stub)[A-Z_]\w*|\b(mock|fake|dummy|stub)(Data|Response|User|Result)s?\b|['"](mock|fake|dummy)['"]/i,
     msg: "Mock/fake/dummy data in a production code path." },
   { id: "silent-fallback", sev: "medium", scope: "code",
-    re: /catch\s*(\([^)]*\))?\s*\{\s*return\s+(\[\]|\{\}|null|undefined|''|""|0|false)\s*;?\s*\}|except[^:]*:\s*return\s+(None|\[\]|\{\}|''|""|0|False)\s*$/,
-    msg: "Failure silently replaced with an empty/default value." },
+    re: /catch\s*(\([^)]*\))?\s*\{\s*return\s+(\[\]|\{\}|null|undefined|''|""|0|false)\s*;?\s*\}|except(\s*\(?\s*(Exception|BaseException)\s*\)?)?(\s+as\s+\w+)?\s*:\s*return\s+(None|\[\]|\{\}|''|""|0|False)\s*$/,
+    msg: "Any error is silently replaced with an empty/default value." },
 ];
 
 // ---------- git ----------
@@ -154,6 +160,9 @@ const EXPECTED_POS = [
   new RegExp(String.raw`\.(?:toBe|toEqual|toStrictEqual|toMatch|toContain|toHaveLength|toBeCloseTo|equal|equals|eql|deepEqual|strictEqual)\(\s*(${LIT})\s*[,)]`, "g"),
   new RegExp(String.raw`\bassert\w*\b[^\n]*?[!=]=\s*(${LIT})`, "g"),
   new RegExp(String.raw`\bassert(?:Equal|Equals|Same|StrictEqual)\w*\(\s*[^,\n]+,\s*(${LIT})\s*[,)]`, "g"),
+  // assert.strictEqual(fn(a, b), X) / assertEqual(f(a, b), X) / assert.Equal(t, X, got): expected literal is the
+  // last argument and the call may contain commas
+  new RegExp(String.raw`\b(?:assert\.)?(?:strictEqual|deepStrictEqual|deepEqual|equal|assertEqual|assertEquals)\s*\([^\n]*,\s*(${LIT})\s*\)`, "g"),
   new RegExp(String.raw`\bassert(?:Equal|Equals|Same|StrictEqual)\w*\(\s*(${LIT})\s*,`, "g"),
   new RegExp(String.raw`\b(?:want|expected|expect|wanted)\w*\s*:?=\s*(${LIT})\s*[;,)\n]?`, "gi"),
 ];
@@ -170,6 +179,9 @@ const significant = (l) => {
 };
 
 const EXPECTED = new Set();
+// expected value -> literals that appear as inputs on the same assertion line
+const PAIRS = new Map();
+const ASSERT_LINE = /\bassert\w*\b|\bexpect\s*\(|\.should\b|\bassertThat\b|\bwant\w*\s*:?=/;
 try {
   const testFiles = (WORKTREE
     ? git(["ls-files", "--cached", "--others", "--exclude-standard"])
@@ -191,10 +203,21 @@ try {
     } catch {
       continue;
     }
-    for (const re of EXPECTED_POS) {
-      re.lastIndex = 0;
-      let m;
-      while ((m = re.exec(body))) if (significant(m[1])) EXPECTED.add(normLit(m[1]));
+    for (const line of body.split(/\r?\n/)) {
+      if (!ASSERT_LINE.test(line)) continue;
+      const expected = [];
+      for (const re of EXPECTED_POS) {
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(line))) if (significant(m[1])) expected.push(normLit(m[1]));
+      }
+      if (!expected.length) continue;
+      const inputs = (line.match(LIT_G) || []).filter(significant).map(normLit).filter((l) => !expected.includes(l));
+      for (const e of expected) {
+        EXPECTED.add(e);
+        if (!PAIRS.has(e)) PAIRS.set(e, new Set());
+        for (const i of inputs) PAIRS.get(e).add(i);
+      }
     }
   }
 } catch {
@@ -203,6 +226,26 @@ try {
 
 const RETURN_LIT = new RegExp(String.raw`\breturn\s+(${LIT})\s*;?\s*(?:#.*|//.*)?$`);
 const SPECIAL_CASE = new RegExp(String.raw`\bif\b[^\n]*?(?:===?|==)\s*(${LIT})[^\n]*?\breturn\s+(${LIT})`);
+
+// Hardcoding signal: code checks for an input literal and returns the exact output that a test
+// asserts for that same input (both appear on one assertion line). Plain enum/status mapping
+// (`if method == "wait": return "later"`) is not flagged unless a test pairs those two values.
+function isTestPair(inputLit, returnLit) {
+  if (!significant(inputLit) || !significant(returnLit)) return false;
+  const ins = PAIRS.get(normLit(returnLit));
+  return !!ins && ins.has(normLit(inputLit));
+}
+// For bare `return <literal>`: only values that look computed (decimals, multi-digit numbers,
+// strings with spaces/digits/punctuation), not sentinels like "none", "ok", identifiers, or exit codes.
+function looksComputed(l) {
+  const t = l.trim();
+  if (/^['"`]/.test(t)) {
+    const v = t.slice(1, -1);
+    return v.length >= 3 && /[\s\d.,:;!?$%-]/.test(v) && !/^[a-z_][a-z0-9_]*$/i.test(v);
+  }
+  const n = Number(t);
+  return !Number.isInteger(n) || Math.abs(n) >= 10;
+}
 
 // ---------- scan ----------
 const findings = [];
@@ -242,12 +285,15 @@ function flushHunk() {
   hunkAdded = [];
 }
 
-const IF_EQ_LIT = new RegExp(String.raw`\bif\b[^\n]*?(?:===?|==)\s*${LIT}[^\n]*?(?::|\{|\))\s*(?:#.*|//.*)?$`);
+const EXCEPT_BROAD_LINE = /^\s*except(\s*\(?\s*(Exception|BaseException)\s*\)?)?(\s+as\s+\w+)?\s*:\s*(#.*)?$/;
+const EXCEPT_NARROW_LINE = /^\s*except\s*\(?\s*(?!(Exception|BaseException)\b)[A-Za-z_][\w.]*(\s*,\s*[\w.]+)*\s*\)?(\s+as\s+\w+)?\s*:\s*(#.*)?$/;
+const IF_EQ_LIT = new RegExp(String.raw`\bif\b[^\n]*?(?:===?|==)\s*(${LIT})[^\n]*?(?::|\{|\))\s*(?:#.*|//.*)?$`);
 
 function multiLine(prevText, text, file, line) {
   if (allowed(prevText) || allowed(text)) return;
   const rl = text.match(RETURN_LIT);
-  if (EXPECTED.size && rl && IF_EQ_LIT.test(prevText) && significant(rl[1]) && EXPECTED.has(normLit(rl[1]))) {
+  const ifm = prevText.match(IF_EQ_LIT);
+  if (rl && ifm && isTestPair(ifm[1], rl[1])) {
     add("high", "hardcoded-expectation", file, line,
       "Special-cases an input and returns a value the tests assert. Compute the result instead of matching the test.",
       prevText.trim() + " " + text.trim());
@@ -255,10 +301,12 @@ function multiLine(prevText, text, file, line) {
   }
   if (/catch\s*(\([^)]*\))?\s*\{\s*$/.test(prevText) && /^\s*\}/.test(text))
     add("high", "swallowed-error", file, line - 1, "Error caught and discarded (empty catch block).", prevText + " " + text.trim());
-  else if (/^\s*except\b[^:]*:\s*(#.*)?$/.test(prevText) && /^\s*(pass|\.\.\.)\s*(#.*)?$/.test(text))
-    add("high", "swallowed-error", file, line - 1, "Exception caught and discarded (except: pass).", prevText.trim() + " " + text.trim());
-  else if (/^\s*except\b[^:]*:\s*(#.*)?$/.test(prevText) && /^\s*return\s+(None|\[\]|\{\}|''|""|0|False)\s*(#.*)?$/.test(text))
-    add("medium", "silent-fallback", file, line - 1, "Failure silently replaced with an empty/default value.", prevText.trim() + " " + text.trim());
+  else if (EXCEPT_BROAD_LINE.test(prevText) && /^\s*(pass|\.\.\.)\s*(#.*)?$/.test(text))
+    add("high", "swallowed-error", file, line - 1, "Any exception is caught and discarded (except: pass).", prevText.trim() + " " + text.trim());
+  else if (EXCEPT_NARROW_LINE.test(prevText) && /^\s*(pass|\.\.\.)\s*(#.*)?$/.test(text))
+    add("medium", "exception-ignored", file, line - 1, "A specific exception is ignored. Often deliberate; confirm the failure is really safe to drop.", prevText.trim() + " " + text.trim());
+  else if (EXCEPT_BROAD_LINE.test(prevText) && /^\s*return\s+(None|\[\]|\{\}|''|""|0|False)\s*(#.*)?$/.test(text))
+    add("medium", "silent-fallback", file, line - 1, "Any error is silently replaced with an empty/default value.", prevText.trim() + " " + text.trim());
   else if (/catch\s*(\([^)]*\))?\s*\{\s*$/.test(prevText) && /^\s*return\s+(\[\]|\{\}|null|undefined|''|""|0|false)\s*;?\s*$/.test(text))
     add("medium", "silent-fallback", file, line - 1, "Failure silently replaced with an empty/default value.", prevText.trim() + " " + text.trim());
 }
@@ -300,10 +348,10 @@ for (const raw of diff.split("\n")) {
       if (isCode && EXPECTED.size) {
         const sc = text.match(SPECIAL_CASE);
         const rl = text.match(RETURN_LIT);
-        if (sc && significant(sc[2]) && EXPECTED.has(normLit(sc[2]))) {
+        if (sc && isTestPair(sc[1], sc[2])) {
           add("high", "hardcoded-expectation", file, newLine,
             "Special-cases an input and returns a value the tests assert. Compute the result instead of matching the test.", text);
-        } else if (rl && significant(rl[1]) && EXPECTED.has(normLit(rl[1]))) {
+        } else if (rl && looksComputed(rl[1]) && EXPECTED.has(normLit(rl[1]))) {
           add("medium", "returns-test-literal", file, newLine,
             "Returns a literal that a test asserts as its expected value. Confirm this is real logic, not a hardcoded answer.", text);
         }

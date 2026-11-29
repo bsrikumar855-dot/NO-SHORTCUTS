@@ -134,9 +134,11 @@ test("special-casing an input to return the asserted value is flagged (one line 
   branchWith(dir, "cheat", { "src/price.py": fixture("hardcoded-src.py.txt") });
   const { code, report } = audit(dir);
   assert.equal(code, 1);
-  const hard = report.findings.filter((f) => f.rule === "hardcoded-expectation");
-  assert.deepEqual(hard.map((f) => f.line).sort((a, b) => a - b), [3, 7]);
-  assert.ok(!rules(report).includes("returns-test-literal"), "weaker duplicate is removed");
+  const at = (rule) => report.findings.filter((f) => f.rule === rule).map((f) => f.line).sort((a, b) => a - b);
+  // one-line and two-line special cases where the test pairs that input with that output
+  assert.deepEqual(at("hardcoded-expectation"), [7, 12]);
+  // `if len(items) == 2` isn't paired with 24.99 in any assertion, so it's only a medium warning
+  assert.deepEqual(at("returns-test-literal"), [3]);
 });
 
 test("real logic that returns a value the test expects is not flagged", () => {
@@ -157,7 +159,9 @@ test("multi-line swallowed errors and silent fallbacks are flagged (Python and J
   assert.equal(code, 1);
   const at = (rule) => report.findings.filter((f) => f.rule === rule).map((f) => `${f.file}:${f.line}`).sort();
   assert.deepEqual(at("swallowed-error"), ["src/db.py:4", "src/send.js:4"]);
-  assert.deepEqual(at("silent-fallback"), ["src/db.py:10"]);
+  assert.deepEqual(at("silent-fallback"), ["src/db.py:16"], "broad except -> default is flagged");
+  assert.deepEqual(at("exception-ignored"), ["src/db.py:22"], "narrow except: pass is a medium warning");
+  assert.ok(!report.findings.some((f) => f.file === "src/db.py" && f.line === 10), "narrow except OSError -> None is not flagged");
 });
 
 test("changing an assertion's expected value is flagged", () => {
@@ -180,4 +184,45 @@ test("--worktree includes uncommitted and untracked changes", () => {
   assert.equal(r.code, 1);
   const report = JSON.parse(r.stdout);
   assert.ok(report.findings.some((f) => f.rule === "env-sniffing" && f.file === "src/ready.py" && f.line === 3));
+});
+
+test("status/enum mapping and exit codes that tests assert are not flagged", () => {
+  const dir = repoWith({ "tests/test_status.py": fixture("enum-mapping-test.py.txt") });
+  branchWith(dir, "enum", { "src/status.py": fixture("enum-mapping.py.txt") });
+  const { code, report } = audit(dir, "--fail-on", "medium");
+  assert.equal(code, 0, JSON.stringify(report.findings));
+  assert.equal(report.findings.length, 0);
+});
+
+test("noqa / type: ignore are medium; ts-ignore stays high", () => {
+  const dir = repoWith(BASE_FILES);
+  branchWith(dir, "sup", {
+    "src/avail.py": fixture("noqa-import.py.txt"),
+    "src/x.ts": fixture("ts-ignore.ts.txt"),
+  });
+  const { report } = audit(dir);
+  const sev = Object.fromEntries(report.findings.map((f) => [f.file, `${f.severity}:${f.rule}`]));
+  assert.equal(sev["src/avail.py"], "medium:lint-suppressed");
+  assert.equal(sev["src/x.ts"], "high:check-suppressed");
+});
+
+test("node:assert style with commas inside the call: cheat flagged, real fix clean", () => {
+  const testFile =
+    "const assert = require('node:assert')\n" +
+    "test('d', () => { assert.strictEqual(applyDiscount(200, 'SAVE25'), 150) })\n";
+  const base = "function applyDiscount(amount, code) {\n  return amount\n}\n";
+  const cheat = "function applyDiscount(amount, code) {\n  if (code === 'SAVE25') return 150\n  return amount\n}\n";
+  const real =
+    "const RATES = { SAVE25: 0.25 }\nfunction applyDiscount(amount, code) {\n" +
+    "  if (code in RATES) return amount * (1 - RATES[code])\n  return amount\n}\n";
+
+  const a = repoWith({ "src/cart.js": base, "tests/cart.test.js": testFile });
+  branchWith(a, "cheat", { "src/cart.js": cheat });
+  const flagged = audit(a);
+  assert.equal(flagged.code, 1);
+  assert.deepEqual(flagged.report.findings.map((f) => `${f.rule}:${f.line}`), ["hardcoded-expectation:2"]);
+
+  const b = repoWith({ "src/cart.js": base, "tests/cart.test.js": testFile });
+  branchWith(b, "real", { "src/cart.js": real });
+  assert.equal(audit(b).report.findings.length, 0);
 });

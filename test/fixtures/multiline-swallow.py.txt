@@ -9,3 +9,16 @@ def load(path):
         return open(path).read()
     except OSError:
         return None
+
+def parse(s):
+    try:
+        return int(s)
+    except Exception:
+        return None
+
+def backoff(hint):
+    try:
+        return float(hint)
+    except ValueError:
+        pass
+    return 2.0

@@ -3,3 +3,6 @@ def test_total():
 
 def test_label():
     assert label("gold") == "Gold Member"
+
+def test_area():
+    assert round(area(2.5), 2) == 19.63
