@@ -121,7 +121,12 @@ process.stdin.on("end", () => {
 
   try { fs.writeFileSync(cf, String(count + 1)); } catch {}
 
-  const auditRel = path.relative(root, audit).split(path.sep).join("/");
+  // Resolve both to real paths: on Windows git reports long names while __dirname can be an 8.3 short name.
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+  let auditRel = path.relative(real(root), real(audit));
+  if (auditRel.startsWith("..") || path.isAbsolute(auditRel)) auditRel = real(audit);
+  auditRel = auditRel.split(path.sep).join("/");
+  if (/\s/.test(auditRel)) auditRel = JSON.stringify(auditRel);
   const auditCmd = `node ${auditRel} --base ${base} --worktree`;
   let testCmd = null;
   try {
