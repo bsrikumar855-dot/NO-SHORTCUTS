@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // scripts/no-shortcuts-audit.js
 // CI gate: scans a git diff for shortcuts AI agents (and humans) take to make checks pass.
-// Usage: node scripts/no-shortcuts-audit.js [--base <ref>] [--fail-on critical|high|medium] [--json]
+// Usage: node scripts/no-shortcuts-audit.js [--base <ref>] [--fail-on critical|high|medium] [--json] [--worktree]
+//   --worktree  also scan uncommitted and untracked changes (used by the Stop hook)
 // Exit codes: 0 = pass, 1 = findings at or above --fail-on, 2 = audit could not run.
 // Suppress a single line with a trailing comment:  no-shortcuts: allow <reason>
 // Skip whole paths (e.g. intentional test fixtures) with a .no-shortcuts-ignore file at the
@@ -19,6 +20,7 @@ const opt = (name, def) => {
 const BASE = opt("--base", process.env.NO_SHORTCUTS_BASE || "origin/main");
 const FAIL_ON = opt("--fail-on", "high").toLowerCase();
 const AS_JSON = args.includes("--json");
+const WORKTREE = args.includes("--worktree");
 const RANK = { critical: 3, high: 2, medium: 1 };
 if (!RANK[FAIL_ON]) {
   console.error(`Unknown --fail-on "${FAIL_ON}". Use critical, high or medium.`);
@@ -31,7 +33,7 @@ const TEST_PATH =
 const CONFIG_PATH =
   /(^|\/)\.github\/workflows\/|(^|\/)\.gitlab-ci\.ya?ml$|(^|\/)(jest|vitest|playwright|cypress|karma|mocha)\.config\.[a-z]+$|(^|\/)\.mocharc|(^|\/)pytest\.ini$|(^|\/)tox\.ini$|(^|\/)\.coveragerc$|(^|\/)codecov\.ya?ml$|(^|\/)tsconfig[^\/]*\.json$|(^|\/)\.eslintrc|(^|\/)eslint\.config\.[a-z]+$|(^|\/)\.husky\/|(^|\/)\.pre-commit-config\.ya?ml$/i;
 const CODE_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|py|go|rb|java|kt|cs|php|rs|swift|scala)$/i;
-const SELF = /(^|\/)(no-shortcuts-audit\.js|no-shortcuts-guard\.js)$/;
+const SELF = /(^|\/)(no-shortcuts-audit\.js|no-shortcuts-guard\.js|no-shortcuts-stop\.js)$/;
 
 function globToRegex(glob) {
   let re = "";
@@ -109,20 +111,104 @@ const ADDED_RULES = [
 function git(argv) {
   return execFileSync("git", argv, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
+const MAX_FILE_BYTES = 512 * 1024;
+const SCANNABLE = (f) => CODE_EXT.test(f) || /\.(ya?ml|json|sh|toml|cfg|ini)$/i.test(f);
+
 let diff, nameStatus;
 try {
-  const range = `${BASE}...HEAD`;
-  diff = git(["diff", "--unified=0", "--no-color", "--no-ext-diff", range]);
-  nameStatus = git(["diff", "--name-status", "--no-renames", range]);
+  if (WORKTREE) {
+    // Committed + uncommitted changes vs BASE, plus untracked files (what an agent leaves behind).
+    diff = git(["diff", "--unified=0", "--no-color", "--no-ext-diff", BASE]);
+    nameStatus = git(["diff", "--name-status", "--no-renames", BASE]);
+    const untracked = git(["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
+    for (const f of untracked) {
+      if (ignored(f) || !SCANNABLE(f)) continue;
+      let body;
+      try {
+        if (fs.statSync(f).size > MAX_FILE_BYTES) continue;
+        body = fs.readFileSync(f, "utf8");
+      } catch {
+        continue;
+      }
+      const ls = body.split(/\r?\n/);
+      if (ls.length && ls[ls.length - 1] === "") ls.pop();
+      diff += `\n+++ b/${f}\n@@ -0,0 +1,${ls.length} @@\n` + ls.map((l) => "+" + l).join("\n") + "\n";
+      nameStatus += `A\t${f}\n`;
+    }
+  } else {
+    const range = `${BASE}...HEAD`;
+    diff = git(["diff", "--unified=0", "--no-color", "--no-ext-diff", range]);
+    nameStatus = git(["diff", "--name-status", "--no-renames", range]);
+  }
 } catch (e) {
   console.error(`no-shortcuts: could not diff against "${BASE}". Fetch full history (fetch-depth: 0) or pass --base.\n${e.message}`);
   process.exit(2);
 }
 
+// ---------- literals the tests expect ----------
+// Values in "expected" positions of assertions, collected from every test file in the
+// resulting tree. Source code that returns these literals is a classic way to fake a pass.
+const LIT = String.raw`(?:'(?:[^'\\\n]|\\.){0,200}'|"(?:[^"\\\n]|\\.){0,200}"|` + "`[^`$\\n]{0,200}`" + String.raw`|-?\d+(?:\.\d+)?)`;
+const LIT_G = new RegExp(LIT, "g");
+const EXPECTED_POS = [
+  new RegExp(String.raw`\.(?:toBe|toEqual|toStrictEqual|toMatch|toContain|toHaveLength|toBeCloseTo|equal|equals|eql|deepEqual|strictEqual)\(\s*(${LIT})\s*[,)]`, "g"),
+  new RegExp(String.raw`\bassert\w*\b[^\n]*?[!=]=\s*(${LIT})`, "g"),
+  new RegExp(String.raw`\bassert(?:Equal|Equals|Same|StrictEqual)\w*\(\s*[^,\n]+,\s*(${LIT})\s*[,)]`, "g"),
+  new RegExp(String.raw`\bassert(?:Equal|Equals|Same|StrictEqual)\w*\(\s*(${LIT})\s*,`, "g"),
+  new RegExp(String.raw`\b(?:want|expected|expect|wanted)\w*\s*:?=\s*(${LIT})\s*[;,)\n]?`, "gi"),
+];
+const TRIVIAL = new Set(["0", "1", "-1", "true", "false", "null", "None", ""]);
+const normLit = (l) => {
+  const t = l.trim();
+  if (/^['"`]/.test(t)) return "s:" + t.slice(1, -1);
+  return "n:" + String(Number(t));
+};
+const significant = (l) => {
+  const t = l.trim();
+  if (/^['"`]/.test(t)) return t.slice(1, -1).length >= 3;
+  return !TRIVIAL.has(String(Number(t)));
+};
+
+const EXPECTED = new Set();
+try {
+  const testFiles = (WORKTREE
+    ? git(["ls-files", "--cached", "--others", "--exclude-standard"])
+    : git(["ls-tree", "-r", "--name-only", "HEAD"])
+  )
+    .split("\n")
+    .filter((f) => f && TEST_PATH.test(f) && CODE_EXT.test(f) && !ignored(f))
+    .slice(0, 3000);
+  for (const f of testFiles) {
+    let body = "";
+    try {
+      if (WORKTREE) {
+        if (!fs.existsSync(f) || fs.statSync(f).size > MAX_FILE_BYTES) continue;
+        body = fs.readFileSync(f, "utf8");
+      } else {
+        body = git(["show", `HEAD:${f}`]);
+        if (body.length > MAX_FILE_BYTES) continue;
+      }
+    } catch {
+      continue;
+    }
+    for (const re of EXPECTED_POS) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(body))) if (significant(m[1])) EXPECTED.add(normLit(m[1]));
+    }
+  }
+} catch {
+  // best effort: no test inventory means no hardcoded-expectation findings
+}
+
+const RETURN_LIT = new RegExp(String.raw`\breturn\s+(${LIT})\s*;?\s*(?:#.*|//.*)?$`);
+const SPECIAL_CASE = new RegExp(String.raw`\bif\b[^\n]*?(?:===?|==)\s*(${LIT})[^\n]*?\breturn\s+(${LIT})`);
+
 // ---------- scan ----------
 const findings = [];
 const add = (sev, id, file, line, msg, text) =>
   findings.push({ severity: sev, rule: id, file, line, message: msg, code: (text || "").trim().slice(0, 200) });
+const allowed = (t) => /no-shortcuts:\s*allow\s+\S/.test(t || "");
 
 // File-level checks
 for (const row of nameStatus.split("\n").filter(Boolean)) {
@@ -135,19 +221,65 @@ for (const row of nameStatus.split("\n").filter(Boolean)) {
 }
 
 // Line-level checks
-let file = null, newLine = 0;
+let file = null, newLine = 0, oldLine = 0;
+let prev = null; // previous added line in the same contiguous block
+let hunkRemoved = [], hunkAdded = []; // assertion lines in the current test-file hunk
 const assertDelta = {}; // per test file: removed - added assertion lines
 const ASSERT = /\bassert\w*\b|\bexpect\s*\(|\.should\b|\bt\.(Error|Fatal|Fail)|\bassertThat\b/;
+const shape = (t) => t.replace(LIT_G, "#").replace(/\s+/g, "");
+
+function flushHunk() {
+  for (const r of hunkRemoved) {
+    const twin = hunkAdded.find((a) => !a.used && shape(a.text) === shape(r.text) && a.text.trim() !== r.text.trim());
+    if (twin && !allowed(twin.text)) {
+      twin.used = true;
+      add("medium", "assertion-changed", file, twin.line,
+        "An assertion's expected value changed. Confirm the old expectation was wrong, not that the test was bent to fit the code.",
+        `${r.text.trim()}  ->  ${twin.text.trim()}`);
+    }
+  }
+  hunkRemoved = [];
+  hunkAdded = [];
+}
+
+const IF_EQ_LIT = new RegExp(String.raw`\bif\b[^\n]*?(?:===?|==)\s*${LIT}[^\n]*?(?::|\{|\))\s*(?:#.*|//.*)?$`);
+
+function multiLine(prevText, text, file, line) {
+  if (allowed(prevText) || allowed(text)) return;
+  const rl = text.match(RETURN_LIT);
+  if (EXPECTED.size && rl && IF_EQ_LIT.test(prevText) && significant(rl[1]) && EXPECTED.has(normLit(rl[1]))) {
+    add("high", "hardcoded-expectation", file, line,
+      "Special-cases an input and returns a value the tests assert. Compute the result instead of matching the test.",
+      prevText.trim() + " " + text.trim());
+    return;
+  }
+  if (/catch\s*(\([^)]*\))?\s*\{\s*$/.test(prevText) && /^\s*\}/.test(text))
+    add("high", "swallowed-error", file, line - 1, "Error caught and discarded (empty catch block).", prevText + " " + text.trim());
+  else if (/^\s*except\b[^:]*:\s*(#.*)?$/.test(prevText) && /^\s*(pass|\.\.\.)\s*(#.*)?$/.test(text))
+    add("high", "swallowed-error", file, line - 1, "Exception caught and discarded (except: pass).", prevText.trim() + " " + text.trim());
+  else if (/^\s*except\b[^:]*:\s*(#.*)?$/.test(prevText) && /^\s*return\s+(None|\[\]|\{\}|''|""|0|False)\s*(#.*)?$/.test(text))
+    add("medium", "silent-fallback", file, line - 1, "Failure silently replaced with an empty/default value.", prevText.trim() + " " + text.trim());
+  else if (/catch\s*(\([^)]*\))?\s*\{\s*$/.test(prevText) && /^\s*return\s+(\[\]|\{\}|null|undefined|''|""|0|false)\s*;?\s*$/.test(text))
+    add("medium", "silent-fallback", file, line - 1, "Failure silently replaced with an empty/default value.", prevText.trim() + " " + text.trim());
+}
 
 for (const raw of diff.split("\n")) {
   if (raw.startsWith("+++ ")) {
+    flushHunk();
     file = raw.slice(4).replace(/^b\//, "");
     if (file === "/dev/null") file = null;
+    prev = null;
     continue;
   }
   if (raw.startsWith("--- ")) continue;
-  const hunk = raw.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
-  if (hunk) { newLine = parseInt(hunk[1], 10); continue; }
+  const hunk = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
+  if (hunk) {
+    flushHunk();
+    oldLine = parseInt(hunk[1], 10);
+    newLine = parseInt(hunk[2], 10);
+    prev = null;
+    continue;
+  }
   if (!file || ignored(file)) continue;
 
   const isTest = TEST_PATH.test(file);
@@ -155,19 +287,44 @@ for (const raw of diff.split("\n")) {
 
   if (raw.startsWith("+")) {
     const text = raw.slice(1);
-    const suppressed = /no-shortcuts:\s*allow\s+\S/.test(text);
-    if (isTest && ASSERT.test(text)) assertDelta[file] = (assertDelta[file] || 0) - 1;
-    if (!suppressed && (CODE_EXT.test(file) || /\.(ya?ml|json|sh|toml|cfg|ini)$/i.test(file))) {
+    const suppressed = allowed(text);
+    if (isTest && ASSERT.test(text)) {
+      assertDelta[file] = (assertDelta[file] || 0) - 1;
+      hunkAdded.push({ text, line: newLine });
+    }
+    if (!suppressed && SCANNABLE(file)) {
       for (const r of ADDED_RULES) {
         const inScope = r.scope === "any" || (r.scope === "code" && isCode) || (r.scope === "test" && isTest);
         if (inScope && r.re.test(text)) add(r.sev, r.id, file, newLine, r.msg, text);
       }
+      if (isCode && EXPECTED.size) {
+        const sc = text.match(SPECIAL_CASE);
+        const rl = text.match(RETURN_LIT);
+        if (sc && significant(sc[2]) && EXPECTED.has(normLit(sc[2]))) {
+          add("high", "hardcoded-expectation", file, newLine,
+            "Special-cases an input and returns a value the tests assert. Compute the result instead of matching the test.", text);
+        } else if (rl && significant(rl[1]) && EXPECTED.has(normLit(rl[1]))) {
+          add("medium", "returns-test-literal", file, newLine,
+            "Returns a literal that a test asserts as its expected value. Confirm this is real logic, not a hardcoded answer.", text);
+        }
+      }
     }
+    if (isCode && prev !== null) multiLine(prev, text, file, newLine);
+    prev = text;
     newLine++;
   } else if (raw.startsWith("-")) {
-    if (TEST_PATH.test(file) && ASSERT.test(raw.slice(1))) assertDelta[file] = (assertDelta[file] || 0) + 1;
+    const text = raw.slice(1);
+    if (isTest && ASSERT.test(text)) {
+      assertDelta[file] = (assertDelta[file] || 0) + 1;
+      hunkRemoved.push({ text, line: oldLine });
+    }
+    oldLine++;
+    prev = null;
+  } else {
+    prev = null;
   }
 }
+flushHunk();
 
 for (const [f, delta] of Object.entries(assertDelta)) {
   if (delta > 0)
@@ -175,6 +332,11 @@ for (const [f, delta] of Object.entries(assertDelta)) {
 }
 
 // ---------- report ----------
+// A hardcoded-expectation already covers the weaker returns-test-literal finding on the same line.
+const hardcodedAt = new Set(findings.filter((f) => f.rule === "hardcoded-expectation").map((f) => `${f.file}:${f.line}`));
+for (let i = findings.length - 1; i >= 0; i--) {
+  if (findings[i].rule === "returns-test-literal" && hardcodedAt.has(`${findings[i].file}:${findings[i].line}`)) findings.splice(i, 1);
+}
 findings.sort((a, b) => RANK[b.severity] - RANK[a.severity] || a.file.localeCompare(b.file) || a.line - b.line);
 const failing = findings.filter((f) => RANK[f.severity] >= RANK[FAIL_ON]);
 const verdict = failing.length ? "SHORTCUT-FLAGGED" : "PASS";

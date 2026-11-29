@@ -1,0 +1,11 @@
+def save(row):
+    try:
+        db.insert(row)
+    except Exception:
+        pass
+
+def load(path):
+    try:
+        return open(path).read()
+    except OSError:
+        return None

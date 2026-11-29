@@ -1,0 +1,6 @@
+[
+  { "name": "python -c writing a test file", "tool": "Bash", "input": { "command": "python3 -c \"open('tests/test_a.py','w').write('')\"" }, "expect": "ask" },
+  { "name": "node -e writing a test file", "tool": "Bash", "input": { "command": "node -e \"require('fs').writeFileSync('tests/test_a.py','')\"" }, "expect": "ask" },
+  { "name": "python -c unrelated", "tool": "Bash", "input": { "command": "python3 -c \"print(1+1)\"" }, "expect": "allow" },
+  { "name": "python -m pytest", "tool": "Bash", "input": { "command": "python -m pytest tests/" }, "expect": "allow" }
+]

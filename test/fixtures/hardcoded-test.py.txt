@@ -1,0 +1,5 @@
+def test_total():
+    assert total([{"price": 19.99}, {"price": 5}]) == 24.99
+
+def test_label():
+    assert label("gold") == "Gold Member"

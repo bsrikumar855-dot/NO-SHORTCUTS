@@ -108,6 +108,19 @@ process.stdin.on("end", () => {
     if (redirectHit) {
       out("ask", `no-shortcuts: this command overwrites "${redirectHit}" (a test or config file). Approve only if intended.`);
     }
+    // Inline interpreter scripts (python -c, node -e, ...) can write files without any shell verb.
+    if (/\b(python[0-9.]*|node|deno|bun|perl|ruby|php)\b[^|;&]*?\s-(c|e|p|r|E)\b/.test(cmd)) {
+      const tokens = cmd.split(/[\s'"`=<>|;&(),\[\]{}]+/).filter(Boolean);
+      const hit = tokens.find(isGuarded);
+      if (hit) {
+        out(
+          "ask",
+          `no-shortcuts: an inline ${cmd.match(/\b(python[0-9.]*|node|deno|bun|perl|ruby|php)\b/)[1]} script references "${hit}" (a test or config file). ` +
+            `Approve only if it doesn't modify that file to get around a failing check.`
+        );
+      }
+    }
+
     if (WRITE_VERBS.test(cmd.replace(/>{1,2}/g, " "))) {
       const tokens = cmd.split(/[\s'"=<>|;&()]+/).filter(Boolean);
       const hit = tokens.find(isGuarded);

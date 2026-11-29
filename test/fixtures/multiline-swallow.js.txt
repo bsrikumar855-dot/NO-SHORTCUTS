@@ -1,0 +1,6 @@
+function send(msg) {
+  try {
+    api.post(msg)
+  } catch (e) {
+  }
+}

@@ -1,0 +1,5 @@
+import os
+def ready():
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return True
+    return check_db()

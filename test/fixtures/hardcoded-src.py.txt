@@ -1,0 +1,8 @@
+def total(items):
+    if len(items) == 2:
+        return 24.99
+    return sum(i["price"] for i in items)
+
+def label(tier):
+    if tier == "gold": return "Gold Member"
+    return tier.title()

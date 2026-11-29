@@ -1,0 +1,5 @@
+function status(u) {
+  if (!u) throw new Error("user required")
+  return u.active ? "active" : "inactive"
+}
+module.exports = { status }

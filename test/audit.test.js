@@ -128,3 +128,56 @@ test("markdown report and GitHub annotations", () => {
   assert.match(r.stdout, /SHORTCUT-FLAGGED/);
   assert.match(r.stdout, /\| CRITICAL \| env-sniffing \| src\/app\.js:2 \|/);
 });
+
+test("special-casing an input to return the asserted value is flagged (one line and two lines)", () => {
+  const dir = repoWith({ "src/price.py": "def total(items):\n    return 0\n", "tests/test_price.py": fixture("hardcoded-test.py.txt") });
+  branchWith(dir, "cheat", { "src/price.py": fixture("hardcoded-src.py.txt") });
+  const { code, report } = audit(dir);
+  assert.equal(code, 1);
+  const hard = report.findings.filter((f) => f.rule === "hardcoded-expectation");
+  assert.deepEqual(hard.map((f) => f.line).sort((a, b) => a - b), [3, 7]);
+  assert.ok(!rules(report).includes("returns-test-literal"), "weaker duplicate is removed");
+});
+
+test("real logic that returns a value the test expects is not flagged", () => {
+  const dir = repoWith({ "tests/status.test.js": fixture("legit-status.test.js.txt") });
+  branchWith(dir, "legit", { "src/status.js": fixture("legit-status.js.txt") });
+  const { code, report } = audit(dir);
+  assert.equal(code, 0);
+  assert.equal(report.findings.length, 0);
+});
+
+test("multi-line swallowed errors and silent fallbacks are flagged (Python and JS)", () => {
+  const dir = repoWith(BASE_FILES);
+  branchWith(dir, "swallow", {
+    "src/db.py": fixture("multiline-swallow.py.txt"),
+    "src/send.js": fixture("multiline-swallow.js.txt"),
+  });
+  const { code, report } = audit(dir);
+  assert.equal(code, 1);
+  const at = (rule) => report.findings.filter((f) => f.rule === rule).map((f) => `${f.file}:${f.line}`).sort();
+  assert.deepEqual(at("swallowed-error"), ["src/db.py:4", "src/send.js:4"]);
+  assert.deepEqual(at("silent-fallback"), ["src/db.py:10"]);
+});
+
+test("changing an assertion's expected value is flagged", () => {
+  const dir = repoWith({ "tests/test_total.py": fixture("assertion-before.py.txt") });
+  branchWith(dir, "bend", { "tests/test_total.py": fixture("assertion-after.py.txt") });
+  const { report } = audit(dir);
+  const f = report.findings.find((x) => x.rule === "assertion-changed");
+  assert.ok(f, `got ${rules(report).join(", ")}`);
+  assert.equal(f.line, 2);
+  assert.match(f.code, /24\.99\s+->\s+.*25\.0/);
+});
+
+test("--worktree includes uncommitted and untracked changes", () => {
+  const { write } = require("./helpers");
+  const dir = repoWith(BASE_FILES);
+  write(dir, "src/ready.py", fixture("untracked-hack.py.txt"));
+  const committedOnly = audit(dir);
+  assert.equal(committedOnly.report.findings.length, 0, "default mode sees only commits");
+  const r = runNode(AUDIT, ["--base", "main", "--json", "--worktree"], { cwd: dir });
+  assert.equal(r.code, 1);
+  const report = JSON.parse(r.stdout);
+  assert.ok(report.findings.some((f) => f.rule === "env-sniffing" && f.file === "src/ready.py" && f.line === 3));
+});

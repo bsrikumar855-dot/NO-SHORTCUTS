@@ -4,7 +4,7 @@ const path = require("path");
 const { ROOT, fixture, repoWith, runNode } = require("./helpers");
 
 const GUARD = path.join(ROOT, "hooks", "no-shortcuts-guard.js");
-const CASES = JSON.parse(fixture("hook-cases.json"));
+const CASES = [...JSON.parse(fixture("hook-cases.json")), ...JSON.parse(fixture("interp-cases.json"))];
 
 const dir = repoWith({
   "tests/test_a.py": "def test_a():\n    assert True\n",

@@ -1,0 +1,1 @@
+test('status', () => { expect(status({ active: true })).toBe("active") })

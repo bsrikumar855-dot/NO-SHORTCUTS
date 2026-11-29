@@ -66,11 +66,13 @@ If a subagent or another tool reports success, do not repeat its claim. Check th
 
 ### Step 1: Shortcut scan
 
-If `scripts/no-shortcuts-audit.js` exists in the project, run it first:
+If `scripts/no-shortcuts-audit.js` (or `.claude/hooks/no-shortcuts-audit.js`) exists in the project, run it first. `--worktree` includes uncommitted and untracked files:
 
 ```bash
-node scripts/no-shortcuts-audit.js --base main --fail-on medium
+node scripts/no-shortcuts-audit.js --base main --worktree --fail-on medium
 ```
+
+If a Stop hook sends audit findings back to you, treat them as blocking: fix each one properly, never by editing, skipping or deleting tests.
 
 Otherwise run these on the full change (adjust the base branch as needed) and inspect every hit:
 
